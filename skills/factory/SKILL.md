@@ -52,7 +52,7 @@ Follow the repo's CLAUDE.md exactly (stack, validation rules, conventions). Firs
 
 ## Phase 2 — Plan (write before coding)
 Post this as a Linear comment on the ticket AND keep it for your final report:
-- **Desired outcomes**: 3–7 observable behaviors, written as user/system-visible facts ("When X, Y happens"), independent of implementation. These are the contract. Include at least one negative/edge outcome.
+- **Desired outcomes**: every observable behavior the ticket needs, no more, written as user/system-visible facts ("When X, Y happens"), independent of implementation. These are the contract. Include at least one negative/edge outcome.
 - **Approach**: the chosen design in a short paragraph, plus the main alternative you rejected and why.
 - **Risks to watch**: data migrations, auth/permissions, money/rounding, irreversible actions, perf, backwards compat, anything hard to test. For each, say how you'll mitigate or verify it.
 - **Out of scope**: what you are deliberately not doing.
