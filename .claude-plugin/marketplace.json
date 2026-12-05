@@ -1,0 +1,14 @@
+{
+  "name": "steveyackey",
+  "description": "Steve Yackey's Claude Code plugins",
+  "owner": {
+    "name": "Steve Yackey"
+  },
+  "plugins": [
+    {
+      "name": "yackey",
+      "source": "./",
+      "description": "Steve Yackey's skills"
+    }
+  ]
+}
