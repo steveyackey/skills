@@ -17,10 +17,7 @@ List every agent-facing file (CLAUDE.md, AGENTS.md, `.claude/`, cursor rules, sk
 - Mechanically enforceable: turn it into a lint, compiler check, typed API or test, then delete the prose.
 - Judgment no check can catch: keep only if short.
 
-Also delete, with nothing in their place:
-
-- Lines that force a workflow choice, like "push to main". That's the user's call each time.
-- Code comments that only restate the code.
+Also delete code comments that only restate the code.
 
 ## 2. Prune and enforce
 
