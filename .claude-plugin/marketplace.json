@@ -1,0 +1,14 @@
+{
+  "name": "steveyackey",
+  "description": "Steve Yackey's Claude Code plugins",
+  "owner": {
+    "name": "Steve Yackey"
+  },
+  "plugins": [
+    {
+      "name": "agent-text",
+      "source": "./plugins/agent-text",
+      "description": "Audit agent-facing text, turn rules into checks, and keep only what wins a blind test"
+    }
+  ]
+}
