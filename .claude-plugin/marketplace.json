@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "yackey",
-      "source": "./plugins/yackey",
+      "source": "./",
       "description": "Steve Yackey's skills"
     }
   ]
