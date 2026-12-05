@@ -47,7 +47,7 @@ Run 3 fresh, isolated replicates per condition (a new worktree and session per r
 
 Audit each transcript for leaks: which files the agent actually opened, versus only had in its system prompt.
 
-Grade blind: strip branch names, SHAs and notes, and give a judge model from another vendor only the diffs and built artifacts, alongside automated probe tests.
+Grade blind: strip branch names, SHAs and notes, and give a separate judge only the diffs and built artifacts, alongside automated probe tests.
 
 ## 4. Report and delete
 
