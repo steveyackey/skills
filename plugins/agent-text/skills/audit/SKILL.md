@@ -7,8 +7,6 @@ argument-hint: "[path or scope]"
 
 # Audit agent-facing text
 
-Adapted from Lauren's (@poteto) prompt: https://x.com/poteto/status/2128595523787431957
-
 Scope: $ARGUMENTS, or the whole repo if empty.
 
 ## 1. Inventory
