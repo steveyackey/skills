@@ -6,8 +6,8 @@
   },
   "plugins": [
     {
-      "name": "agent-text",
-      "source": "./plugins/agent-text",
+      "name": "cut-the-noise",
+      "source": "./plugins/cut-the-noise",
       "description": "Audit agent-facing text, turn rules into checks, and keep only what wins a blind test"
     }
   ]
