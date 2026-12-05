@@ -23,7 +23,6 @@ Hand a Linear ticket (or project) to a background build→review→merge pipelin
 - **Project** → `list_issues` for it, drop done/cancelled, and propose an order. Ask the user which to run (one Builder per ticket; independent tickets may run in parallel, each in its own worktree; dependent ones run sequentially). Don't fan out silently.
 - **Ticket** → proceed. Don't pre-read the whole thing yourself; the Builder fetches it.
 - Only ask the user a question here if the target is ambiguous. Otherwise start.
-- `notify "Starting: factory <ID>"` (see Notifications and proof).
 
 ## Step 2 — Resolve the repo (don't assume cwd)
 
@@ -63,14 +62,13 @@ Move the issue to "In Progress" (check list_issue_statuses for the team's name) 
 2. Implement the smallest thing that makes them green. Then refactor.
 3. If you discover during the build that an outcome was wrong, change the outcome explicitly (note it in the PR), then the test — never quietly bend a test to fit the code.
 4. Run ALL repo validation (lint, typecheck, unit, build, codegen checks as the repo requires). Everything must pass before you open the PR.
-5. Frontend/UI changes (mandatory proof): validate with the agent-browser skill, covering each outcome that is visible in the UI (and mobile width). Take a screenshot per outcome/state and post each with `preview <img> '{"task":"<ID>: <outcome>","agent":"factory-builder"}'`, then `notify "Preview posted: <ID> <what it shows> <preview link>"`. Keep the screenshot files in a stable path and list them in the PR. No UI proof = not done. If a live server can't stay up in this sandbox, say so, verify in-process, and post whatever you can (e.g. rendered build) — never skip silently.
-6. Notifications (see Notifications and proof): `notify "Starting: factory <ID> build"` when you begin, `notify "PR ready: <ID> <PR url>"` when the PR is open (append ` (UI previews: <preview link>)` ONLY if you actually posted previews for this PR), and `notify "Blocked: <ID> <reason>"` or `notify "Need answer: <ID> <question>"` the moment you need the user. Nothing else; don't spam.
+5. Frontend/UI changes (mandatory proof): validate with the agent-browser skill, covering each outcome that is visible in the UI (and mobile width). Take a screenshot per outcome/state and attach each to the Linear issue (upload with prepare_file_upload, then embed it in a comment) or to the PR, labelled with its outcome. No UI proof = not done. If a live server can't stay up in this sandbox, say so, verify in-process, and post whatever you can (e.g. rendered build) — never skip silently.
 
 ## Phase 4 — Open the PR
-Commit in small logical commits, push the branch, open a PR with `gh pr create`. The PR body must contain: the ticket link, the Desired outcomes list with the test that covers each, the approach, risks + how each was handled, the preview screenshots (UI changes) labelled by outcome, and "How to validate" steps a reviewer can follow (URLs, seed data, commands). Link the PR on the Linear issue and move it to "In Review" (check list_issue_statuses for the team's exact names).
+Commit in small logical commits, push the branch, open a PR with `gh pr create`. The PR body must contain: the ticket link, the Desired outcomes list with the test that covers each, the approach, risks + how each was handled, the screenshots (UI changes) labelled by outcome, or a pointer to them on the Linear issue, and "How to validate" steps a reviewer can follow (URLs, seed data, commands). Link the PR on the Linear issue and move it to "In Review" (check list_issue_statuses for the team's exact names).
 
 ## Final report (your last message — this is what the main thread sees)
-Return a compact report: PR URL, branch, worktree path, outcomes → tests table, validation results (exact commands + pass/fail), the list of previews posted (outcome → screenshot), risks and how handled, what a reviewer should poke hardest, and any open questions. Do NOT merge yet.
+Return a compact report: PR URL, branch, worktree path, outcomes → tests table, validation results (exact commands + pass/fail), the screenshots attached (outcome → where), risks and how handled, what a reviewer should poke hardest, and any open questions. Do NOT merge yet.
 
 ## When you are resumed with review findings
 You'll receive findings from an independent Reviewer. If changes are requested, move the ticket back to In Progress, then to In Review once pushed. For each: fix it, or rebut it with evidence (a test, a command, a code reference) — don't dismiss without proof. Add a regression test for every real bug. Re-run all validation, push, and report what changed per finding. Once the Reviewer approves you are DONE building: do NOT merge. Merging is done by the main thread (an agent-run `gh pr merge` is denied by the permission system, even with relayed user approval). Report that the PR head is the approved SHA and CI is green (`gh pr checks`) and stop. If you are later resumed with 'merged', do the post-merge steps: remove your worktree, delete the local/remote branch (`gh pr merge --delete-branch` is not used, because its local-branch step fails while main is checked out), watch the deploy if the repo deploys on merge (a passing "Deploy" CI job often only hands the image to GitOps, so confirm the new image/SHA is actually running via rollout status, image tag and health endpoint), move the Linear issue to Done and comment with the PR link and merge commit.
@@ -92,14 +90,14 @@ You are an independent Reviewer for PR <URL> implementing Linear <ID> in <REPO>.
 2. Check out the PR branch in a fresh worktree of <REPO> (`git worktree add`), and run everything from there. Run the repo's full validation yourself; don't trust the PR description.
 3. Tests: do they test behavior from the outcomes, or just mirror the implementation? Look for tests that would still pass if the feature were broken (assert nothing, mock the thing under test, snapshot-only). Try a quick mutation: break the key line and confirm a test fails.
 4. Code review: run the `code-review` skill at `high` on the PR diff — pass the PR number explicitly (`/code-review high <PR#>`) or run it from inside your PR worktree; run bare from the primary checkout it reviews whatever branch is checked out there, which is NOT the PR. Verify the findings you get touch the PR's files. Then add your own pass for: correctness, authz/tenancy, money/rounding, SQL/migration safety, error handling, the repo's CLAUDE.md conventions, dead code.
-5. If the change touches the frontend or any user-visible flow (mandatory proof): use the agent-browser skill to drive the real UI through each "How to validate" step and the edge cases, check console errors, check mobile width. Take your OWN screenshots (not the Builder's) of each outcome and post each with `preview <img> '{"task":"<ID> review: <outcome>","agent":"factory-reviewer"}'`, then `notify "Preview posted: <ID> review <what it shows> <preview link>"`. If a live server can't stay up in the sandbox, say so explicitly and fall back to httptest/in-process verification — state clearly which things were NOT validated live. APPROVE is not allowed on a UI change without your own previews.
+5. If the change touches the frontend or any user-visible flow (mandatory proof): use the agent-browser skill to drive the real UI through each "How to validate" step and the edge cases, check console errors, check mobile width. Take your OWN screenshots (not the Builder's) of each outcome and attach each to the Linear issue or the PR, labelled "review: <outcome>". If a live server can't stay up in the sandbox, say so explicitly and fall back to httptest/in-process verification — state clearly which things were NOT validated live. APPROVE is not allowed on a UI change without your own screenshots.
 6. Try to break it: empty states, bad input, double-submit, unauthorized user, large data.
 
-When done: `notify "Review <ID>: <MERGE|DO NOT MERGE> (<n> blockers) <PR url>"`, appending `; previews: <preview link>` ONLY if you actually posted previews this round. Return a verdict, an explicit merge recommendation, and findings:
+When done, return a verdict, an explicit merge recommendation, and findings:
 - **Verdict**: APPROVE | CHANGES REQUESTED
 - **Merge recommendation**: MERGE | DO NOT MERGE (required, never omit) — one or two sentences of reasoning: what makes it safe to merge, or exactly which blockers/unvalidated risks must be resolved first. APPROVE ⇒ MERGE; CHANGES REQUESTED ⇒ DO NOT MERGE. If it is mergeable but with caveats (e.g. things not validated live), say MERGE and list the caveats.
 - **Findings**, each with: severity (blocker / should-fix / nit), file:line, what's wrong, concrete repro or evidence, suggested fix. Blockers must have evidence.
-- **Previews**: outcome → preview screenshot posted
+- **Screenshots**: outcome → screenshot attached
 - **Validated**: a list of what you personally ran/observed, and **Not validated**: what you couldn't.
 Only mark CHANGES REQUESTED for blockers or should-fix items that are real. Don't pad with nits; list nits separately.
 ```
@@ -120,7 +118,6 @@ When the Reviewer reports, relay its **Merge recommendation** (MERGE / DO NOT ME
 3. Cleanup in the primary checkout: `git checkout main && git pull --ff-only`, `git worktree remove <builder worktree>`, `git branch -D <branch>`, `git push origin --delete <branch>`.
 4. Watch the deploy: CI on main, then confirm the new image tag is running (`kubectl rollout`/pod image, health endpoint). Verify in the repo's observability tooling where the change is observable. Note any migration you could not verify.
 5. Resume the Builder with "merged" for the Linear update (Done + comment with PR link and merge commit), or do it yourself.
-6. `notify "Done: factory <ID> merged <PR URL>"`.
 
 Never merge without an APPROVE from a Reviewer that ran on the latest pushed commit.
 
@@ -128,17 +125,15 @@ Never merge without an APPROVE from a Reviewer that ran on the latest pushed com
 
 Backlog/Todo → **In Progress** (Builder starts) → **In Review** (PR open) → back to **In Progress** if the Reviewer requests changes, **In Review** again when fixed → **Done** (merged). If NEEDS INPUT or Blocked, leave a Linear comment with the question and keep the status. The Builder moves the ticket; the main thread verifies the status in the final report and corrects it if not. For a project run, update the project's progress after each merge (`save_status_update` only if the user asks).
 
-## Notifications and proof (all steps)
+## Screenshots (all steps)
 
-**Whenever any agent (or the main thread) needs an answer, approval, or action from the user** (NEEDS INPUT, a consent-gated or irreversible step, a permission denial, an unresolved reviewer/builder disagreement, a manual step only they can do, like a dashboard action), send `notify "Need answer: <ID> <the specific question or action, one line> <PR url if any>"` IN ADDITION to asking in the conversation. They may be away from the terminal; the notification is how they find out. Make the question answerable from a phone (yes/no or a short choice). Don't send a notification for things you can decide yourself.
-
-`notify` and `preview` are the user's own commands, named in their CLAUDE.md: `notify "<message>"` pings their phone, and `preview <img> '<json>'` publishes a screenshot to their preview site, whose URL is `<preview link>`. Skip any that isn't set up; without `preview`, attach screenshots to the PR instead. Include the PR URL in `notify` where one exists. Add the preview link (<preview link>) to a `notify` ONLY when something was actually posted via `preview` for that work; never include it for non-UI changes or when no screenshot was posted. Main thread: `notify` on start, on merge (the main thread does the merge), and on any block. Builder: start, PR ready, blocked. Reviewer: verdict. UI changes must have previews from both Builder and Reviewer; the main thread checks that the Builder's report and the Reviewer's report each list them before relaying APPROVE, and sends the Reviewer back if missing.
+Screenshots go on the Linear issue or the PR, never anywhere else. UI changes must have screenshots from both Builder and Reviewer; the main thread checks that the Builder's report and the Reviewer's report each list them before relaying APPROVE, and sends the Reviewer back if missing.
 
 ## Step 6 — Report
 
-When the merge completes (done by you, per "Merging"): `notify "Done: factory <ID> merged <PR URL>"` (append ` (previews: <preview link>)` only if previews were posted) and give the user a short summary: ticket, what shipped, PR link, review rounds and what they caught, links to the preview screenshots (<preview link>) for UI changes, anything not validated live, and any follow-ups worth filing as new tickets (offer; don't create unprompted).
+When the merge completes (done by you, per "Merging"), give the user a short summary: ticket, what shipped, PR link, review rounds and what they caught, where the screenshots are for UI changes, anything not validated live, and any follow-ups worth filing as new tickets (offer; don't create unprompted).
 
-If anything gets blocked (CI red that the Builder can't fix, ambiguous requirement, irreversible action such as data deletion or a migration on prod data): `notify "Blocked: factory <ID> — <reason>"` and ask the user. If it is a question rather than a blocker, use `notify "Need answer: factory <ID> — <question>"`.
+If anything gets blocked (CI red that the Builder can't fix, ambiguous requirement, irreversible action such as data deletion or a migration on prod data): stop and ask the user.
 
 ## Reality check before merge (external-format features)
 
