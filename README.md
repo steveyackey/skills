@@ -22,3 +22,7 @@ Credit: adapted from [Lauren's (@poteto) prompt on X](https://x.com/poteto/statu
 ### migrate-to-linear
 
 `/yackey:migrate-to-linear [team or project]` moves a repo's planning text to Linear. Plans, specs and decision notes become Linear docs; GitHub issues, TODO files and backlog lists become Linear issues linked back to their source. Agent instructions and how-to-run steps stay in the repo. It checks Linear for duplicates and shows the full plan before it creates, closes or deletes anything. It needs the Linear MCP server and only runs when you invoke it.
+
+### factory
+
+`/yackey:factory <Linear ticket | project> [extra guidance]` takes a Linear ticket from spec to merged PR with background agents. A Builder agent works in its own worktree: it writes the desired outcomes, tests from those outcomes, then the code, and opens a PR. A fresh Reviewer agent each round runs code review, the repo's full validation and agent-browser checks, then returns a MERGE or DO NOT MERGE verdict with evidence. Findings go back to the Builder for up to three rounds, and the main thread merges only after an approval on the latest commit and only when you say to. It keeps the Linear status current and sends `ntfy` and preview screenshots along the way. It needs the Linear MCP server and assumes Steve's `~/code` layout and `ntfy`/`preview` CLIs.
