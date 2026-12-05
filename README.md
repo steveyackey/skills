@@ -18,3 +18,7 @@ All skills live in the `yackey` plugin, so each runs as `/yackey:<skill>`.
 `/yackey:cut-the-noise [scope]` audits a repo's agent-facing text (CLAUDE.md, AGENTS.md, skills, rules, spec docs). It turns enforceable rules into lints, types and tests, deletes prose that restates code, then runs a pre-registered, blinded ablation eval and keeps only the text that measurably helps. It only runs when you invoke it.
 
 Credit: adapted from [Lauren's (@poteto) prompt on X](https://x.com/poteto/status/2128595523787431957) and her [no-prose skill in pstack](https://github.com/cursor/plugins/tree/main/pstack/skills/no-prose), plus lessons from running it on a real repo: cut comments that aren't doc strings or truly needed (clarifying the code instead), rename anything named after an issue number, and keep commit gates to changed files only, with the full suite in CI.
+
+### migrate-to-linear
+
+`/yackey:migrate-to-linear [team or project]` moves a repo's planning text to Linear. Plans, specs and decision notes become Linear docs; GitHub issues, TODO files and backlog lists become Linear issues linked back to their source. Agent instructions and how-to-run steps stay in the repo. It checks Linear for duplicates and shows the full plan before it creates, closes or deletes anything. It needs the Linear MCP server and only runs when you invoke it.
