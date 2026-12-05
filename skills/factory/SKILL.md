@@ -17,7 +17,7 @@ Hand a Linear ticket (or project) to a background build→review→merge pipelin
 | **Reviewer** | Fresh `general-purpose`, `run_in_background: true`, new each round | Never sees the Builder's reasoning, only the ticket + diff. This is the point: no shared blind spots. |
 | **Main thread** | You | Dispatch, relay, report. Don't poll — you are re-invoked when agents finish. |
 
-## Step 0 — Resolve the target (main thread, quick)
+## Step 1 — Resolve the target (main thread, quick)
 
 - Parse `$ARGUMENTS`: an issue ID/URL (`ENG-123`) is a ticket; anything else is tried as a project (`get_project`).
 - **Project** → `list_issues` for it, drop done/cancelled, and propose an order. Ask the user which to run (one Builder per ticket; independent tickets may run in parallel, each in its own worktree; dependent ones run sequentially). Don't fan out silently.
@@ -25,7 +25,7 @@ Hand a Linear ticket (or project) to a background build→review→merge pipelin
 - Only ask the user a question here if the target is ambiguous. Otherwise start.
 - `notify "Starting: factory <ID>"` (see Notifications and proof).
 
-## Step 0.5 — Resolve the repo (don't assume cwd)
+## Step 2 — Resolve the repo (don't assume cwd)
 
 The run may start outside a git repo or in an unrelated one. Determine `<REPO>` as an absolute path:
 1. If cwd is inside a git repo and the ticket plausibly belongs to it, use that repo's toplevel.
@@ -33,7 +33,7 @@ The run may start outside a git repo or in an unrelated one. Determine `<REPO>` 
 3. If it's ambiguous, ask the user which repo (one `AskUserQuestion`). Never guess between repos.
 Read `<REPO>/CLAUDE.md` is the Builder's job; just pass the path.
 
-## Step 1 — Spawn the Builder
+## Step 3 — Spawn the Builder
 
 Call `Agent` with `subagent_type: "general-purpose"`, `run_in_background: true`, `description: "factory build <ID>"` (do NOT use `isolation: "worktree"` — it isolates the session's repo, which may not be the target repo; the Builder makes its own worktree in `<REPO>`), and the prompt below with `<TARGET>`, `<EXTRA>`, and `<REPO>` filled in. Tell the user it's running and what the ticket is, then stop — don't wait.
 
@@ -76,7 +76,7 @@ Return a compact report: PR URL, branch, worktree path, outcomes → tests table
 You'll receive findings from an independent Reviewer. If changes are requested, move the ticket back to In Progress, then to In Review once pushed. For each: fix it, or rebut it with evidence (a test, a command, a code reference) — don't dismiss without proof. Add a regression test for every real bug. Re-run all validation, push, and report what changed per finding. Once the Reviewer approves you are DONE building: do NOT merge. Merging is done by the main thread (an agent-run `gh pr merge` is denied by the permission system, even with relayed user approval). Report that the PR head is the approved SHA and CI is green (`gh pr checks`) and stop. If you are later resumed with 'merged', do the post-merge steps: remove your worktree, delete the local/remote branch (`gh pr merge --delete-branch` is not used, because its local-branch step fails while main is checked out), watch the deploy if the repo deploys on merge (a passing "Deploy" CI job often only hands the image to GitOps, so confirm the new image/SHA is actually running via rollout status, image tag and health endpoint), move the Linear issue to Done and comment with the PR link and merge commit.
 ```
 
-## Step 2 — Spawn a fresh Reviewer (when the Builder reports)
+## Step 4 — Spawn a fresh Reviewer (when the Builder reports)
 
 When the Builder's completion notification arrives:
 
@@ -104,12 +104,12 @@ When done: `notify "Review <ID>: <MERGE|DO NOT MERGE> (<n> blockers) <PR url>"`,
 Only mark CHANGES REQUESTED for blockers or should-fix items that are real. Don't pad with nits; list nits separately.
 ```
 
-## Step 3 — Loop back to the Builder
+## Step 5 — Loop back to the Builder
 
 When the Reviewer reports, relay its **Merge recommendation** (MERGE / DO NOT MERGE + reasoning) to the user. If the report lacks one, send it back to supply it before acting.
 
 - **APPROVE** (no blockers) → tell the Builder to stop (no new commits: a push voids the approved SHA; nits go to follow-ups). Then the main thread merges it (see "Merging" below) when the user has asked for it.
-- **CHANGES REQUESTED** → `SendMessage` to the Builder with the Reviewer's findings verbatim (full text, with evidence). The Builder fixes/rebuts and reports. Then spawn a **fresh** Reviewer again (Step 2), telling it which findings it should verify as fixed in addition to a full review.
+- **CHANGES REQUESTED** → `SendMessage` to the Builder with the Reviewer's findings verbatim (full text, with evidence). The Builder fixes/rebuts and reports. Then spawn a **fresh** Reviewer again (Step 4), telling it which findings it should verify as fixed in addition to a full review.
 - **Max 3 review rounds.** If a third round still has blockers, or the Builder and Reviewer disagree on a blocker, stop and bring both positions to the user to decide. Don't merge over an unresolved blocker.
 
 ## Merging (main thread only)
@@ -134,7 +134,7 @@ Backlog/Todo → **In Progress** (Builder starts) → **In Review** (PR open) �
 
 `notify` and `preview` are the user's own commands, named in their CLAUDE.md: `notify "<message>"` pings their phone, and `preview <img> '<json>'` publishes a screenshot to their preview site, whose URL is `<preview link>`. Skip any that isn't set up; without `preview`, attach screenshots to the PR instead. Include the PR URL in `notify` where one exists. Add the preview link (<preview link>) to a `notify` ONLY when something was actually posted via `preview` for that work; never include it for non-UI changes or when no screenshot was posted. Main thread: `notify` on start, on merge (the main thread does the merge), and on any block. Builder: start, PR ready, blocked. Reviewer: verdict. UI changes must have previews from both Builder and Reviewer; the main thread checks that the Builder's report and the Reviewer's report each list them before relaying APPROVE, and sends the Reviewer back if missing.
 
-## Step 4 — Report
+## Step 6 — Report
 
 When the merge completes (done by you, per "Merging"): `notify "Done: factory <ID> merged <PR URL>"` (append ` (previews: <preview link>)` only if previews were posted) and give the user a short summary: ticket, what shipped, PR link, review rounds and what they caught, links to the preview screenshots (<preview link>) for UI changes, anything not validated live, and any follow-ups worth filing as new tickets (offer; don't create unprompted).
 
