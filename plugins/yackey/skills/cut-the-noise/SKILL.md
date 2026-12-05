@@ -1,11 +1,11 @@
 ---
-name: audit
+name: cut-the-noise
 description: Audit a repo's agent-facing text (CLAUDE.md, AGENTS.md, skills, rules, spec docs), turn what can be enforced into lints, types and tests, then run a blinded ablation eval and keep only the text that measurably helps.
 disable-model-invocation: true
 argument-hint: "[path or scope]"
 ---
 
-# Audit agent-facing text
+# Cut the noise
 
 Scope: $ARGUMENTS, or the whole repo if empty.
 
@@ -21,9 +21,13 @@ Also delete code comments that only restate the code.
 
 ## 2. Prune and enforce
 
-Land the checks first, then delete the prose they replace. Shrink root instructions to what checks can't catch.
+Land the checks first. Prove each new check fails on a real violation, then delete the prose it replaces. Keep operational, security and policy rules until real code enforces them.
+
+Shrink root instructions to what checks can't catch. Move task-specific judgment into on-demand skills, not always-on root files.
 
 If agents commit without validating, add a pre-commit gate on changed files only: format, lint, vet or typecheck, and tests for touched files or packages (for example `vitest related`). Keep it to seconds. The full suite runs in CI. Every PR must be green, not every commit.
+
+If no prose survives this step, report the byte sizes before and after, and stop.
 
 ## 3. Blinded ablation
 
@@ -40,8 +44,8 @@ Run 3 fresh, isolated replicates per condition (a new worktree and session per r
 
 Audit each transcript for leaks: which files the agent actually opened, versus only had in its system prompt.
 
-Grade blind: strip branch names, SHAs and notes, and give a separate judge model only the diffs and built artifacts, alongside automated probe tests.
+Grade blind: strip branch names, SHAs and notes, and give a judge model from another vendor only the diffs and built artifacts, alongside automated probe tests.
 
 ## 4. Report and delete
 
-Report the scorecard, which docs and skills were never opened, and where extra text helped or hurt. Delete everything that fails the prune rule. Turn recurring failure modes into tests or lints, not new prose.
+Report the scorecard, byte sizes before and after, which docs and skills were never opened, and where extra text helped or hurt. Delete everything that fails the prune rule. Turn recurring failure modes into tests or lints, not new prose.

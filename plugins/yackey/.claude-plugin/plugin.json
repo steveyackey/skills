@@ -1,0 +1,9 @@
+{
+  "name": "yackey",
+  "description": "Steve Yackey's skills",
+  "version": "0.1.0",
+  "author": {
+    "name": "Steve Yackey"
+  },
+  "repository": "https://github.com/steveyackey/skills"
+}

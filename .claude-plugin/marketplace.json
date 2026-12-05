@@ -6,9 +6,9 @@
   },
   "plugins": [
     {
-      "name": "cut-the-noise",
-      "source": "./plugins/cut-the-noise",
-      "description": "Audit agent-facing text, turn rules into checks, and keep only what wins a blind test"
+      "name": "yackey",
+      "source": "./plugins/yackey",
+      "description": "Steve Yackey's skills"
     }
   ]
 }

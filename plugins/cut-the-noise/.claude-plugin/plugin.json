@@ -1,8 +1,0 @@
-{
-  "name": "cut-the-noise",
-  "description": "Audit agent-facing text, turn rules into checks, and keep only what wins a blind test",
-  "version": "0.1.0",
-  "author": {
-    "name": "Steve Yackey"
-  }
-}
