@@ -21,7 +21,7 @@ Credit: adapted from [Lauren's (@poteto) prompt on X](https://x.com/poteto/statu
 
 ### migrate-to-linear
 
-`/yackey:migrate-to-linear [team or project]` moves a repo's planning text to Linear. Plans, specs and decision notes become Linear docs; GitHub issues, TODO files and backlog lists become Linear issues linked back to their source. Agent instructions and how-to-run steps stay in the repo. It checks Linear for duplicates and shows the full plan before it creates, closes or deletes anything. It needs the Linear MCP server and only runs when you invoke it.
+`/yackey:migrate-to-linear [team or project]` moves a repo's planning text to Linear. Plans, specs and decision notes become Linear docs; GitHub issues, TODO files and backlog lists become Linear issues linked back to their source. Agent instructions and how-to-run steps stay in the repo. It reuses the workspace's labels and projects, finds tooling and links that depend on the moved files, and checks Linear for duplicates. It shows the full plan before it creates, closes or deletes anything. Large backlogs, done items included, go in through `scripts/linear_import.py`, which keeps their original created and completed dates; it reads a Linear API key from `--key-file` or `LINEAR_API_KEY` at run time. It needs the Linear MCP server and only runs when you invoke it.
 
 ### factory
 
