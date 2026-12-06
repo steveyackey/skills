@@ -17,6 +17,7 @@ The scripts in `scripts/` in this skill's folder do every check that has a right
 | `chart-diff <release> <ns> <chart> <old> <new> [--repo URL] [--values F] [--old-values F]` | Renders both chart versions with the live values: schema errors, added/removed objects, images, per-object diff, then `crd-check` |
 | `crd-check <manifest.yaml>...` | CRDs vs the live cluster: lost storedVersions (blocker), storage-version changes, unserved versions, CRDs a chart stops shipping |
 | `args-check <manifest.yaml> [container] [--image IMG]` | Runs the image with the manifest's exact command and args, offline; fails on flag-parsing or config-validation errors |
+| `stale-managed-fields <api-group> [--fix]` | Objects with managedFields under a non-storage apiVersion; these break server-side apply once a controller writes a field only the new schema has |
 | `flux-health` | Every Kustomization and HelmRelease not Ready; exit 1 if any |
 | `http-baseline capture\|compare <file> [--resolve-ip IP] [--hosts F]` | Status code per ingress host, before vs after |
 | `cnpg-backup-verify <cluster> <ns> [--plugin NAME\|--barman]` | On-demand Backup, then a WAL switch, then proof that WAL is archived past the backup's end |
@@ -43,6 +44,7 @@ Split a PR when it changes several things that should roll separately, such as a
 3. `crd-check` result:
    - **BLOCKER**: stop.
    - **Storage version change**: a revert needs storedVersions cleanup; plan it before merging.
+   - **Operator upgrades**: run `stale-managed-fields <group>`; fix any hits (`--fix`, metadata only) before merging.
    - **A chart stops shipping CRDs**: Flux leaves them in place without an owner. Give them one in git (vendored, pinned) before anything needs a newer version.
 4. **Generated config:** when the change alters a config file the chart generates (collectors, proxies), extract it from the render and validate it with the target binary (`<binary> validate --config ...`). Also run the old values through it as a negative control. A chart merging its defaults with your values is a classic source of crashes that no diff will show.
 5. **Container args:** when the image changes on a workload whose manifest passes flags, or when you change the flags, run `args-check` on the manifest (use `--image` for the new tag when the manifest still holds the old one). `--help` shows which flags exist, not the syntax they accept: some parsers reject `--flag=true` for a bool.
@@ -73,6 +75,7 @@ If any step is unclear (where the data lives, whether the backup covers it, how 
   - `http-baseline compare`
   - the service's own smoke test (the API it serves, a real request through it)
   - the same telemetry queries over the change window
+- After an operator upgrade, run `flux-health` again one reconcile interval later (10 min or more). Some breakage only shows once the new controller writes status.
 - Read the new pods' warnings. Pre-existing problems turn up here, like a scrape target that has been failing for weeks; fix those separately and say so.
 - **If it breaks:** `git revert` the merge and reconcile. If the release hangs and blocks its Kustomization, patch the HelmRelease back to the reverted values (identical to git, so no drift), force-reconcile it, then reconcile the Kustomization and its dependents. Write an RCA covering what the pre-merge checks missed, and add that check to this skill.
 
