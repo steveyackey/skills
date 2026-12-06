@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# crd-check <manifest.yaml> [...]
+# For every CRD in the manifests, compare with the live cluster:
+#   BLOCKER  a live storedVersion is missing from the new CRD (objects stored
+#            in it become unreadable; needs a storage migration first)
+#   WARN     a live storedVersion is no longer served
+#   WARN     the storage version changes (a revert then needs storedVersions
+#            surgery, because the old CRD may not know the new version)
+#   WARN     bundle-version annotation goes DOWN (e.g. Gateway API safe-upgrades
+#            policies reject this)
+#   info     new CRD, or served versions added/removed
+# Also lists live CRDs labelled as owned by the same Flux HelmRelease
+# that are absent from the new manifests (Flux never deletes CRDs, so
+# they stay behind without an owner).
+# Exit 1 on any BLOCKER.
+set -uo pipefail
+python3 -I - "$@" <<'PY'
+import sys, json, subprocess, yaml
+new = {}
+for p in sys.argv[1:]:
+    for d in yaml.safe_load_all(open(p)):
+        if isinstance(d, dict) and d.get('kind') == 'CustomResourceDefinition':
+            new[d['metadata']['name']] = d
+if not new:
+    print("crd-check: no CRDs in the given manifests"); sys.exit(0)
+live = {c['metadata']['name']: c for c in json.loads(subprocess.run(
+    ['kubectl', 'get', 'crd', '-o', 'json'], capture_output=True, text=True, check=True).stdout)['items']}
+block = 0
+def bv(c): return (c['metadata'].get('annotations') or {}).get('gateway.networking.k8s.io/bundle-version') or \
+                  (c['metadata'].get('annotations') or {}).get('controller-gen.kubebuilder.io/version')
+def ver(s):
+    try: return tuple(int(x) for x in s.lstrip('v').split('-')[0].split('.'))
+    except Exception: return None
+for name, n in sorted(new.items()):
+    nv = {v['name']: v for v in n['spec']['versions']}
+    nstore = [v['name'] for v in n['spec']['versions'] if v.get('storage')]
+    if name not in live:
+        print(f"info     {name}: new CRD (versions {','.join(nv)})"); continue
+    l = live[name]; lv = {v['name']: v for v in l['spec']['versions']}
+    lstore = [v['name'] for v in l['spec']['versions'] if v.get('storage')]
+    stored = l.get('status', {}).get('storedVersions', [])
+    for s in stored:
+        if s not in nv:
+            print(f"BLOCKER  {name}: live storedVersion {s} is not in the new CRD"); block += 1
+        elif not nv[s].get('served', False):
+            print(f"WARN     {name}: storedVersion {s} will no longer be served")
+    if lstore != nstore:
+        print(f"WARN     {name}: storage version {lstore} -> {nstore} (revert needs storedVersions cleanup)")
+    added = sorted(set(nv) - set(lv)); removed = sorted(set(lv) - set(nv))
+    if added or removed: print(f"info     {name}: versions +{added} -{removed}")
+    a, b = ver(bv(l) or ''), ver(bv(n) or '')
+    if a and b and b < a and 'gateway.networking.k8s.io' in name:
+        print(f"WARN     {name}: bundle-version goes down {bv(l)} -> {bv(n)}")
+owners = set()
+for n in new.values():
+    lab = (live.get(n['metadata']['name'], {}).get('metadata', {}).get('labels') or {})
+    # Only HelmRelease ownership: a chart's CRDs are the whole set, whereas a
+    # Kustomization owns far more than any one manifest passed here.
+    for k in ('helm.toolkit.fluxcd.io/name',):
+        if k in lab: owners.add((k, lab[k]))
+for k, v in owners:
+    left = [c for c, o in live.items() if (o['metadata'].get('labels') or {}).get(k) == v and c not in new]
+    for c in sorted(left):
+        print(f"info     {c}: labelled {k}={v} but not in the new manifests (will be left in place, unowned)")
+print(f"crd-check: {len(new)} CRDs checked, {block} blockers")
+sys.exit(1 if block else 0)
+PY

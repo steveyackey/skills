@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# flux-health : lists every Flux Kustomization/HelmRelease that is not Ready
+# (or is suspended) across all namespaces. Exit 1 if any.
+set -uo pipefail
+bad=$(
+  { flux get kustomizations -A --no-header 2>/dev/null | awk -F'\t' '{gsub(/ +$/,"",$0)} $5!~/True/ || $4~/True/ {print "Kustomization\t"$1"/"$2"\t"$6}'
+    flux get helmreleases -A --no-header 2>/dev/null | awk -F'\t' '$5!~/True/ || $4~/True/ {print "HelmRelease\t"$1"/"$2"\t"$6}'; } )
+ks=$(flux get kustomizations -A --no-header 2>/dev/null | wc -l); hr=$(flux get helmreleases -A --no-header 2>/dev/null | wc -l)
+if [ -n "$bad" ]; then echo "NOT READY (of $ks Kustomizations, $hr HelmReleases):"; echo "$bad" | cut -c1-220; exit 1; fi
+echo "OK: $ks Kustomizations, $hr HelmReleases Ready"

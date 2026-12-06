@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# cnpg-backup-verify <cluster> <namespace> [--plugin NAME | --barman]
+# Takes an on-demand CloudNativePG Backup, waits for it to complete, forces a
+# WAL switch on the primary and waits until pg_stat_archiver shows a segment
+# at or past the backup's endWal. Also requires the Cluster's
+# ContinuousArchiving condition to be True. Exit 1 on any failure.
+#   --plugin NAME  method: plugin with that plugin (e.g. barman-cloud.cloudnative-pg.io)
+#   --barman       method: barmanObjectStore (in-tree; removed in CNPG 1.31/1.32)
+# Default: --plugin barman-cloud.cloudnative-pg.io
+set -euo pipefail
+c=$1 ns=$2; shift 2; spec="method: plugin, pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}"
+while [ $# -gt 0 ]; do case $1 in --plugin) spec="method: plugin, pluginConfiguration: {name: $2}"; shift 2;; --barman) spec="method: barmanObjectStore"; shift;; *) echo "unknown arg $1"; exit 2;; esac; done
+arch=$(kubectl -n "$ns" get cluster "$c" -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")].status}')
+[ "$arch" = "True" ] || { echo "FAIL: ContinuousArchiving=$arch before backup"; exit 1; }
+b=$c-ondemand-$(date -u +%Y%m%d%H%M%S)
+kubectl apply -f - >/dev/null <<Y
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata: {name: $b, namespace: $ns}
+spec: {cluster: {name: $c}, $spec}
+Y
+echo "waiting for backup/$b ..."
+if ! kubectl -n "$ns" wait "backup/$b" --for=jsonpath='{.status.phase}'=completed --timeout=1800s >/dev/null; then
+  echo "FAIL: backup/$b phase=$(kubectl -n "$ns" get backup "$b" -o jsonpath='{.status.phase} {.status.error}')"; exit 1; fi
+end=$(kubectl -n "$ns" get backup "$b" -o jsonpath='{.status.endWal}')
+p=$(kubectl -n "$ns" get cluster "$c" -o jsonpath='{.status.currentPrimary}')
+q() { kubectl -n "$ns" exec "$p" -c postgres -- psql -U postgres -Atc "$1"; }
+q "select pg_switch_wal()" >/dev/null
+last=""; for i in $(seq 60); do last=$(q "select coalesce(last_archived_wal,'') from pg_stat_archiver")
+  # Compare the 24-hex segment name only (ignores .partial/.history suffixes).
+  [[ "${last:0:24}" > "$end" || "${last:0:24}" == "$end" ]] && break; sleep 3; done
+fails=$(q "select failed_count||' last_failed='||coalesce(last_failed_wal,'-')||' at '||coalesce(last_failed_time::text,'-') from pg_stat_archiver")
+echo "backup=$b $(kubectl -n "$ns" get backup "$b" -o jsonpath='{.status.method} {.status.startedAt} -> {.status.stoppedAt}') endWal=$end lastArchived=$last"
+echo "archiver: failed_count=$fails (a rising count with an old last_failed is history, not a current fault)"
+[[ "${last:0:24}" > "$end" || "${last:0:24}" == "$end" ]] || { echo "FAIL: WAL not archived past backup end within 3 minutes"; exit 1; }
+echo OK

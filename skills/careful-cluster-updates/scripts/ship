@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# ship <pr-number> <kustomization> [dependent-kustomization ...] [--repo owner/name]
+# Squash-merges a PR whose checks passed, then makes Flux apply it now:
+# reconcile the GitRepository, the Kustomization that owns the change, and
+# each dependent (a Kustomization with wait: true leaves its dependents
+# stale until reconciled). Ends with flux-health. Does NOT force HelmReleases:
+# a HelmRelease whose values come from a ConfigMap may need
+# `flux reconcile hr <name> -n <ns>` if the ConfigMap is not watched.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+pr=$1 ks=$2; shift 2; deps=() repo=()
+while [ $# -gt 0 ]; do case $1 in --repo) repo=(-R "$2"); shift 2;; *) deps+=("$1"); shift;; esac; done
+state=$(gh pr checks "$pr" "${repo[@]}" --json state --jq '[.[].state] | unique | join(",")' 2>/dev/null)
+[ "$state" = "SUCCESS" ] || { echo "checks not all passing ($state); not merging"; exit 1; }
+gh pr merge "$pr" "${repo[@]}" --squash --delete-branch >/dev/null || exit 1
+echo "merged #$pr at $(date -u +%FT%TZ)"
+src=$(flux get kustomization "$ks" -A --no-header 2>/dev/null | awk '{print $1}')
+flux reconcile source git flux-system -n flux-system >/dev/null
+flux reconcile kustomization "$ks" -n "${src:-flux-system}" 2>&1 | tail -1
+for d in "${deps[@]}"; do flux reconcile kustomization "$d" -n flux-system 2>&1 | tail -1; done
+"$here/flux-health"
