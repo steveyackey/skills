@@ -26,7 +26,7 @@ end=$(kubectl -n "$ns" get backup "$b" -o jsonpath='{.status.endWal}')
 p=$(kubectl -n "$ns" get cluster "$c" -o jsonpath='{.status.currentPrimary}')
 q() { kubectl -n "$ns" exec "$p" -c postgres -- psql -U postgres -Atc "$1"; }
 q "select pg_switch_wal()" >/dev/null
-last=""; for i in $(seq 60); do last=$(q "select coalesce(last_archived_wal,'') from pg_stat_archiver")
+last=""; for _ in $(seq 60); do last=$(q "select coalesce(last_archived_wal,'') from pg_stat_archiver")
   # Compare the 24-hex segment name only (ignores .partial/.history suffixes).
   [[ "${last:0:24}" > "$end" || "${last:0:24}" == "$end" ]] && break; sleep 3; done
 fails=$(q "select failed_count||' last_failed='||coalesce(last_failed_wal,'-')||' at '||coalesce(last_failed_time::text,'-') from pg_stat_archiver")
