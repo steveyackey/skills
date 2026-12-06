@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# chart-diff <release> <namespace> <chart> <old-version> <new-version> [options]
+#   <chart>: repo/chart (from `helm repo add`), an oci:// ref, or chart name with --repo URL
+#   --repo URL        chart repository URL
+#   --values FILE     values to render with (repeatable). Default: the live
+#                     release's user values (`helm get values`).
+#   --old-values FILE values for the old version only (repeatable), when the
+#                     values were migrated for the new chart. Default: --values.
+#   --out DIR         where renders go (default ./chart-diff-<release>)
+# Renders both versions with the same values, including CRDs, and reports:
+#   1. render/schema errors (a values schema failure here = a failed upgrade)
+#   2. objects added / removed
+#   3. per-object changes, minus label/checksum noise
+#   4. image changes
+#   5. CRD check of the new render against the live cluster (crd-check)
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+rel=$1 ns=$2 chart=$3 old=$4 new=$5; shift 5
+repo=() vals=() ovals=() out=./chart-diff-$rel
+while [ $# -gt 0 ]; do case $1 in --repo) case $2 in oci://*) oci=${2%/};; *) repo=(--repo "$2");; esac; shift 2;; --values) vals+=(-f "$2"); shift 2;; --old-values) ovals+=(-f "$2"); shift 2;; --out) out=$2; shift 2;; *) echo "unknown arg $1"; exit 2;; esac; done
+mkdir -p "$out"
+if [ ${#vals[@]} -eq 0 ]; then helm get values "$rel" -n "$ns" -o yaml > "$out/live-values.yaml" || exit 2; vals=(-f "$out/live-values.yaml"); fi
+[ ${#ovals[@]} -eq 0 ] && ovals=("${vals[@]}")
+# An oci:// "repo" is a registry path, not an index: helm wants oci://.../<chart>.
+[ -n "${oci:-}" ] && chart="$oci/${chart##*/}"
+render() { helm template "$rel" "$chart" "${repo[@]}" --version "$1" -n "$ns" --include-crds "${@:2}" > "$out/$1.yaml" 2> "$out/$1.err"; }
+if render "$old" "${ovals[@]}"; then echo "render $old: ok"; else echo "render $old: FAILED (values already migrated? pass --old-values)"; sed 's/^/  /' "$out/$old.err" | head -10; : > "$out/$old.yaml"; fi
+if render "$new" "${vals[@]}"; then echo "render $new: ok"
+else echo "render $new: FAILED"; sed 's/^/  /' "$out/$new.err" | head -20
+  echo "Fix the values for $new before merging: a render failure is a failed HelmRelease."; exit 1; fi
+python3 -I - "$out/$old.yaml" "$out/$new.yaml" <<'PY'
+import sys, yaml, difflib
+NOISE = ('helm.sh/chart', 'app.kubernetes.io/version', 'checksum/', 'chart:')
+def load(p):
+    objs = {}
+    for d in yaml.safe_load_all(open(p)):
+        if not isinstance(d, dict) or 'kind' not in d: continue
+        m = d.get('metadata', {})
+        objs[(d['kind'], m.get('namespace', ''), m.get('name', ''))] = d
+    return objs
+def images(objs):
+    out = set()
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k == 'image' and isinstance(v, str): out.add(v)
+                else: walk(v)
+        elif isinstance(x, list):
+            for v in x: walk(v)
+    walk(objs); return out
+a, b = load(sys.argv[1]), load(sys.argv[2])
+fmt = lambda k: f"{k[0]} {k[1]+'/' if k[1] else ''}{k[2]}"
+print(f"\nobjects: {len(a)} -> {len(b)}")
+for k in sorted(set(b) - set(a)): print("  + added  ", fmt(k))
+for k in sorted(set(a) - set(b)):
+    print("  - removed", fmt(k), "(CRD: left in place, unowned)" if k[0] == 'CustomResourceDefinition' else "(will be deleted on upgrade)")
+ia, ib = images(a), images(b)
+for i in sorted(ia - ib): print("  image -", i)
+for i in sorted(ib - ia): print("  image +", i)
+print("\nchanged objects:")
+for k in sorted(set(a) & set(b)):
+    if k[0] == 'CustomResourceDefinition': continue
+    x = yaml.safe_dump(a[k], sort_keys=True).splitlines(); y = yaml.safe_dump(b[k], sort_keys=True).splitlines()
+    d = [l for l in difflib.unified_diff(x, y, lineterm='', n=0)
+         if l[:1] in '+-' and not l.startswith(('---', '+++')) and not any(s in l for s in NOISE)]
+    if d:
+        print(f"  {fmt(k)} ({len(d)} lines)")
+        for l in d[:40]: print("     ", l[:200])
+        if len(d) > 40: print("      ...")
+crds = [k for k in set(a) | set(b) if k[0] == 'CustomResourceDefinition']
+if crds: print(f"\nCRDs in renders: {len(crds)} (old {sum(1 for k in a if k[0]=='CustomResourceDefinition')}, new {sum(1 for k in b if k[0]=='CustomResourceDefinition')})")
+PY
+echo; "$here/crd-check" "$out/$new.yaml"

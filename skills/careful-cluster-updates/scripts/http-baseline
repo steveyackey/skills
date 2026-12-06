@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# http-baseline capture <file> [--resolve-ip IP] [--hosts FILE]
+# http-baseline compare <file> [--resolve-ip IP] [--hosts FILE]
+# Records the HTTPS status code of every host (default: every Ingress host in
+# the cluster; or one host per line from --hosts). --resolve-ip pins hosts to
+# an ingress IP so DNS, CDN and tunnels are bypassed. compare re-probes and
+# exits 1 on any change.
+set -uo pipefail
+mode=$1 file=$2; shift 2; ip="" hosts=""
+while [ $# -gt 0 ]; do case $1 in --resolve-ip) ip=$2; shift 2;; --hosts) hosts=$2; shift 2;; *) echo "unknown arg $1"; exit 2;; esac; done
+list() { if [ -n "$hosts" ]; then grep -v '^\s*#' "$hosts" | awk 'NF{print $1}'; else kubectl get ingress -A -o json | jq -r '.items[].spec.rules[]?.host // empty'; fi | sort -u; }
+probe() { while read -r h; do r=(); [ -n "$ip" ] && r=(--resolve "$h:443:$ip")
+  printf '%s %s\n' "$h" "$(curl -sk -o /dev/null -m 10 -w '%{http_code}' "${r[@]}" "https://$h/")"; done; }
+case $mode in
+  capture) list | probe > "$file"; echo "captured $(wc -l < "$file") hosts -> $file"; awk '{print $2}' "$file" | sort | uniq -c;;
+  compare) now=$(mktemp); awk '{print $1}' "$file" | probe > "$now"
+    if [ "$(sort "$file" | md5sum)" = "$(sort "$now" | md5sum)" ]; then echo "OK: $(wc -l < "$now") hosts unchanged"; rm -f "$now"
+    else echo "CHANGED (host before after):"; join <(sort "$file") <(sort "$now") | awk '$2!=$3'; rm -f "$now"; exit 1; fi;;
+  *) echo "usage: http-baseline capture|compare <file> [--resolve-ip IP] [--hosts FILE]"; exit 2;;
+esac

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# stale-managed-fields <api-group> [--fix]
+# Lists custom objects whose metadata.managedFields include an entry recorded
+# under an apiVersion other than the CRD's storage version. Without a
+# conversion webhook, server-side apply converts the object to each entry's
+# version; once a controller writes a field only the newer schema declares,
+# every apply (Flux dry-run included) fails with "field not declared in schema".
+# Run before upgrading an operator; --fix drops those entries (metadata only).
+set -euo pipefail
+[ $# -ge 1 ] || { echo "usage: stale-managed-fields <api-group> [--fix]" >&2; exit 2; }
+g=$1; fix=${2:-}; found=0
+for crd in $(kubectl get crd -o json | jq -r --arg g "$g" '.items[] | select(.spec.group==$g) | .metadata.name'); do
+  sv=$(kubectl get crd "$crd" -o json | jq -r '.spec.versions[] | select(.storage) | .name')
+  while read -r ns name; do
+    [ -n "$name" ] || continue
+    found=1; echo "STALE $crd $ns/$name (storage $sv)"
+    if [ "$fix" = "--fix" ]; then
+      nsarg=(); [ "$ns" != "-" ] && nsarg=(-n "$ns")
+      mf=$(kubectl get "$crd" "${nsarg[@]}" "$name" --show-managed-fields -o json | jq -c --arg v "$g/$sv" '[.metadata.managedFields[] | select(.apiVersion==$v)]')
+      kubectl patch "$crd" "${nsarg[@]}" "$name" --type json -p "[{\"op\":\"replace\",\"path\":\"/metadata/managedFields\",\"value\":$mf}]" >/dev/null && echo "  fixed"
+    fi
+  done < <(kubectl get "$crd" -A --show-managed-fields -o json | jq -r --arg v "$g/$sv" '.items[] | select([.metadata.managedFields[]?.apiVersion] | any(. != $v)) | "\(.metadata.namespace // "-") \(.metadata.name)"')
+done
+[ $found = 0 ] && echo "OK: no managedFields outside the storage version for $g"
+[ $found = 0 ] || [ "$fix" = "--fix" ] || exit 1

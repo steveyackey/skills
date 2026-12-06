@@ -26,3 +26,19 @@ Credit: adapted from [Lauren's (@poteto) prompt on X](https://x.com/poteto/statu
 ### factory
 
 `/yackey:factory <Linear ticket | project> [extra guidance]` takes a Linear ticket from spec to merged PR with background agents. A Builder agent works in its own worktree: it writes the desired outcomes, tests from those outcomes, then the code, and opens a PR. A fresh Reviewer agent each round runs code review, the repo's full validation and agent-browser checks, then returns a MERGE or DO NOT MERGE verdict with evidence. Findings go back to the Builder for up to three rounds, and the main thread merges only after an approval on the latest commit and only when you say to. It keeps the Linear status current. It needs the Linear MCP server. You can run it yourself, and agents can invoke it when asked to build, ship or burn down a Linear ticket or project; a subagent that can't start agents of its own does the Builder's part and hands the review and merge back to its caller. UI screenshots go on the Linear issue or the PR.
+
+### careful-cluster-updates
+
+`/yackey:careful-cluster-updates [repo] [PRs] [rules]` works through dependency-update PRs on a Flux-managed Kubernetes cluster one at a time, lowest risk first. Scripts do every check that has a right answer:
+- fetch all release notes in range
+- render the chart diff with the live values, including values-schema errors
+- check CRDs against the cluster, including storedVersions and CRDs a chart stops shipping
+- Flux health and per-host HTTP baselines
+- a CloudNativePG backup with proof the WAL was archived
+- a verified, encrypted off-cluster `pg_dumpall`
+- a verified S3 bucket mirror
+- run a workload's image with its exact args, offline
+- find objects with managedFields under an old apiVersion
+- merge and reconcile
+
+The skill text keeps only the judgment calls: ordering, when a bot PR needs value changes, when a step is one-way, the data-safety gate before anything a database depends on, and when to stop and ask. It only runs when you invoke it.

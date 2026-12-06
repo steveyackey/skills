@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# release-notes <owner/repo> <from-version> <to-version> [out-dir]
+# Fetches every GitHub release in (from, to] and writes each body to out-dir.
+# Prints, per release, the lines that usually carry upgrade risk. Reading the
+# full bodies is still on you; this makes sure none is skipped.
+set -euo pipefail
+repo=$1 from=${2#v} to=${3#v} out=${4:-./release-notes-${1//\//_}}
+mkdir -p "$out"
+gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft|not) | [.tag_name, .published_at] | @tsv' > "$out/.all.tsv"
+# Keep tags whose numeric part sorts in (from, to]. Tags may carry a prefix
+# (v1.2.3, chart-name-1.2.3); compare on the trailing version only.
+awk -F'\t' '{t=$1; v=t; sub(/^.*[^0-9.]/, "", v); if (v ~ /^[0-9]+(\.[0-9]+)*$/) print v"\t"t"\t"$2}' "$out/.all.tsv" |
+  sort -V -k1,1 | awk -F'\t' -v f="$from" -v t="$to" '
+    function cmp(a,b,  i,n,x,y){n=split(a,x,".");m=split(b,y,".");for(i=1;i<=(n>m?n:m);i++){if((x[i]+0)<(y[i]+0))return -1;if((x[i]+0)>(y[i]+0))return 1}return 0}
+    cmp($1,f)>0 && cmp($1,t)<=0 {print $2"\t"$3}' > "$out/.range.tsv"
+n=$(wc -l < "$out/.range.tsv")
+[ "$n" -gt 0 ] || { echo "no releases found in ($from, $to] for $repo (check tag format, or the project publishes notes elsewhere: CHANGELOG, docs site)"; exit 2; }
+echo "# $repo: $n releases in ($from, $to] -> $out"
+PAT='break|breaking|removed|remove |deprecat|rename|migrat|upgrade note|must |required|no longer|crd|schema|storage version|not (be )?downgrad|irreversib|immutable|default.*chang|minimum|requires'
+while IFS=$'\t' read -r tag date; do
+  gh api "repos/$repo/releases/tags/$tag" --jq .body > "$out/$tag.md"
+  echo; echo "## $tag ($date)  [$(wc -l < "$out/$tag.md") lines]"
+  grep -n -i -E "$PAT" "$out/$tag.md" | cut -c1-240 || echo "  (no risk keywords; still read it)"
+done < "$out/.range.tsv"

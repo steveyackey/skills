@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# s3-mirror <endpoint> <dest-dir> <ns/secret:bucket> [...]
+# Read-only `aws s3 sync` of each bucket to local disk, using the access key
+# in a Kubernetes Secret (keys ACCESS_KEY_ID / SECRET_ACCESS_KEY / AWS_REGION,
+# or AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY). Verifies object count and
+# total bytes per bucket against a fresh listing. Path-style addressing.
+# <endpoint> may be "port-forward:<ns>/<svc>:<port>" to reach an in-cluster
+# S3 service through a temporary port-forward.
+set -uo pipefail
+ep=$1 d=$2; shift 2; mkdir -p "$d"; chmod 700 "$d"; umask 077
+if [[ $ep == port-forward:* ]]; then t=${ep#port-forward:}; pns=${t%%/*}; rest=${t#*/}; svc=${rest%%:*}; port=${rest##*:}
+  kubectl -n "$pns" port-forward "svc/$svc" 39000:"$port" >/dev/null 2>&1 & pf=$!; trap 'kill $pf 2>/dev/null' EXIT
+  for _ in $(seq 30); do curl -s -o /dev/null localhost:39000 && break; sleep 1; done; ep=http://localhost:39000; fi
+cfg=$(mktemp); printf '[default]\ns3 =\n  addressing_style = path\n' > "$cfg"; export AWS_CONFIG_FILE=$cfg
+get() { kubectl -n "$1" get secret "$2" -o json | jq -r --arg a "$3" --arg b "$4" '.data[$a] // .data[$b] // empty' | base64 -d; }
+rc=0
+for x in "$@"; do sref=${x%%:*} b=${x##*:} sns=${sref%%/*} s=${sref#*/}
+  AWS_ACCESS_KEY_ID=$(get "$sns" "$s" ACCESS_KEY_ID AWS_ACCESS_KEY_ID); export AWS_ACCESS_KEY_ID
+  AWS_SECRET_ACCESS_KEY=$(get "$sns" "$s" SECRET_ACCESS_KEY AWS_SECRET_ACCESS_KEY); export AWS_SECRET_ACCESS_KEY
+  if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then echo "FAIL $b: no access key in $sns/$s"; rc=1; continue; fi
+  AWS_DEFAULT_REGION=$(get "$sns" "$s" AWS_REGION REGION) || true; : "${AWS_DEFAULT_REGION:=us-east-1}"; export AWS_DEFAULT_REGION
+  aws --endpoint-url "$ep" s3 sync "s3://$b" "$d/$b" --only-show-errors || rc=1
+  r=$(aws --endpoint-url "$ep" s3 ls "s3://$b" --recursive --summarize | awk '/Total Objects/{o=$3}/Total Size/{s=$3}END{print o+0, s+0}')
+  l="$(find "$d/$b" -type f 2>/dev/null | wc -l) $(find "$d/$b" -type f -printf '%s\n' 2>/dev/null | awk '{t+=$1}END{print t+0}')"
+  [ "$r" = "$l" ] && st=OK || { st=MISMATCH; rc=1; }
+  echo "$b: remote(objects bytes)=$r local=$l $st"
+done
+rm -f "$cfg"; exit $rc

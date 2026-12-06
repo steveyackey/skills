@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# pg-dump-offcluster <cluster> <namespace> <dest-dir> <age-recipient> [--require db1,db2] [--identity FILE]
+# Streams pg_dumpall from a CloudNativePG replica (the primary if there is
+# none) through age to <dest-dir> on THIS machine, so a copy exists outside
+# the cluster and outside its object store. Then verifies: the file decrypts
+# (with --identity), its sha256 matches what was streamed, and every
+# --require database is present. Exit 1 on any failure.
+set -euo pipefail
+c=$1 ns=$2 d=$3 rcpt=$4; shift 4; req="" id=""
+while [ $# -gt 0 ]; do case $1 in --require) req=$2; shift 2;; --identity) id=$2; shift 2;; *) echo "unknown arg $1"; exit 2;; esac; done
+mkdir -p "$d"; chmod 700 "$d"; umask 077
+ts=$(date -u +%Y%m%dT%H%M%SZ)
+pod=$(kubectl -n "$ns" get pods -l "cnpg.io/cluster=$c,cnpg.io/instanceRole=replica" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+[ -n "$pod" ] || pod=$(kubectl -n "$ns" get cluster "$c" -o jsonpath='{.status.currentPrimary}')
+f="$d/$c-$ts.sql.age"
+kubectl -n "$ns" exec "$pod" -c postgres -- pg_dumpall -U postgres | tee >(sha256sum | cut -d' ' -f1 > "$d/$c-$ts.sha256") | age -r "$rcpt" -o "$f"
+sleep 1
+echo "wrote $f ($(stat -c%s "$f") bytes) from $pod"
+if [ -z "$id" ]; then echo "WARN: no --identity, so the file was not decrypt-verified"; exit 0; fi
+[ "$(age -d -i "$id" "$f" | sha256sum | cut -d' ' -f1)" = "$(cat "$d/$c-$ts.sha256")" ] || { echo "FAIL: sha256 mismatch after decrypt"; exit 1; }
+dbs=$(age -d -i "$id" "$f" | awk '/^CREATE DATABASE/{print $3}' | tr '\n' ' ')
+echo "decrypt OK, sha256 OK, $(wc -w <<<"$dbs") databases: $dbs"
+for want in ${req//,/ }; do grep -qw "$want" <<<"$dbs" || { echo "FAIL: database $want missing"; exit 1; }; done
+echo OK
