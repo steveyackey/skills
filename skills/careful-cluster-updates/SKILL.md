@@ -16,6 +16,7 @@ The scripts in `scripts/` in this skill's folder do every check that has a right
 | `release-notes <owner/repo> <from> <to>` | Every GitHub release in range, saved to disk, with risk lines flagged |
 | `chart-diff <release> <ns> <chart> <old> <new> [--repo URL] [--values F] [--old-values F]` | Renders both chart versions with the live values: schema errors, added/removed objects, images, per-object diff, then `crd-check` |
 | `crd-check <manifest.yaml>...` | CRDs vs the live cluster: lost storedVersions (blocker), storage-version changes, unserved versions, CRDs a chart stops shipping |
+| `args-check <manifest.yaml> [container] [--image IMG]` | Runs the image with the manifest's exact command and args, offline; fails on flag-parsing or config-validation errors |
 | `flux-health` | Every Kustomization and HelmRelease not Ready; exit 1 if any |
 | `http-baseline capture\|compare <file> [--resolve-ip IP] [--hosts F]` | Status code per ingress host, before vs after |
 | `cnpg-backup-verify <cluster> <ns> [--plugin NAME\|--barman]` | On-demand Backup, then a WAL switch, then proof that WAL is archived past the backup's end |
@@ -44,9 +45,10 @@ Split a PR when it changes several things that should roll separately, such as a
    - **Storage version change**: a revert needs storedVersions cleanup; plan it before merging.
    - **A chart stops shipping CRDs**: Flux leaves them in place without an owner. Give them one in git (vendored, pinned) before anything needs a newer version.
 4. **Generated config:** when the change alters a config file the chart generates (collectors, proxies), extract it from the render and validate it with the target binary (`<binary> validate --config ...`). Also run the old values through it as a negative control. A chart merging its defaults with your values is a classic source of crashes that no diff will show.
-5. **Server-side dry run** of new or changed manifests, as the GitOps field manager. Client-side dry runs give false errors on CRDs with admission rules.
+5. **Container args:** when the image changes on a workload whose manifest passes flags, or when you change the flags, run `args-check` on the manifest (use `--image` for the new tag when the manifest still holds the old one). `--help` shows which flags exist, not the syntax they accept: some parsers reject `--flag=true` for a bool.
+6. **Server-side dry run** of new or changed manifests, as the GitOps field manager. Client-side dry runs give false errors on CRDs with admission rules.
    `kubectl apply --server-side --dry-run=server --field-manager=kustomize-controller --force-conflicts -f <file>`
-6. **Write the rollback before merging:**
+7. **Write the rollback before merging:**
    - Is the change reversible? Watch for one-way steps: data-format upgrades, "cannot be downgraded" notes, immutable fields, admission policies that block older CRD bundles.
    - If it isn't reversible, or the notes describe a manual migration you aren't sure of, **stop and ask**.
 
@@ -65,7 +67,7 @@ If any step is unclear (where the data lives, whether the backup covers it, how 
 ## 5. Merge, watch, confirm
 
 - `ship <pr> <owner-kustomization> <dependents...>`. A HelmRelease whose values come from an unwatched ConfigMap needs `flux reconcile hr <name> -n <ns>` as well.
-- Watch the rollout itself (`kubectl rollout status`), not only Flux's Ready condition.
+- Watch the rollout itself (`kubectl rollout status`), not only Flux's Ready condition. For single-replica Deployments `rollout status` can say "successfully rolled out" while the new pod crash-loops: check the pod and its first log lines too.
 - Then compare against the baseline:
   - `flux-health`
   - `http-baseline compare`
