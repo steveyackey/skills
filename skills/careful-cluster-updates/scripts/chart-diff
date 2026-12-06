@@ -17,10 +17,12 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 rel=$1 ns=$2 chart=$3 old=$4 new=$5; shift 5
 repo=() vals=() ovals=() out=./chart-diff-$rel
-while [ $# -gt 0 ]; do case $1 in --repo) repo=(--repo "$2"); shift 2;; --values) vals+=(-f "$2"); shift 2;; --old-values) ovals+=(-f "$2"); shift 2;; --out) out=$2; shift 2;; *) echo "unknown arg $1"; exit 2;; esac; done
+while [ $# -gt 0 ]; do case $1 in --repo) case $2 in oci://*) oci=${2%/};; *) repo=(--repo "$2");; esac; shift 2;; --values) vals+=(-f "$2"); shift 2;; --old-values) ovals+=(-f "$2"); shift 2;; --out) out=$2; shift 2;; *) echo "unknown arg $1"; exit 2;; esac; done
 mkdir -p "$out"
 if [ ${#vals[@]} -eq 0 ]; then helm get values "$rel" -n "$ns" -o yaml > "$out/live-values.yaml" || exit 2; vals=(-f "$out/live-values.yaml"); fi
 [ ${#ovals[@]} -eq 0 ] && ovals=("${vals[@]}")
+# An oci:// "repo" is a registry path, not an index: helm wants oci://.../<chart>.
+[ -n "${oci:-}" ] && chart="$oci/${chart##*/}"
 render() { helm template "$rel" "$chart" "${repo[@]}" --version "$1" -n "$ns" --include-crds "${@:2}" > "$out/$1.yaml" 2> "$out/$1.err"; }
 if render "$old" "${ovals[@]}"; then echo "render $old: ok"; else echo "render $old: FAILED (values already migrated? pass --old-values)"; sed 's/^/  /' "$out/$old.err" | head -10; : > "$out/$old.yaml"; fi
 if render "$new" "${vals[@]}"; then echo "render $new: ok"
