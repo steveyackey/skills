@@ -1,13 +1,20 @@
 ---
 name: factory
-description: Take a Linear project or ticket from spec to merged PR using background agents — one Builder agent (plan, name outcomes, tests first, build) and a fresh Reviewer agent (code review, browser validation), with findings looped back to the Builder before merge. Keeps the main thread free.
-disable-model-invocation: true
+description: Take a Linear ticket or project from spec to merged PR with background agents. A Builder agent writes outcomes, then tests, then code, and opens a PR; a fresh Reviewer agent each round reviews and validates it, and findings loop back to the Builder before merge. Use when asked to build, implement, ship, finish or burn down a Linear ticket or project end to end (for example "build YAC-123", "run factory on YAC-532", "burn down the scoot project"), or when told to use factory. Not for quick edits, questions, or work with no Linear ticket.
 argument-hint: <Linear issue ID/URL | project name/ID> [extra guidance]
 ---
 
 # /factory
 
 Hand a Linear ticket (or project) to a background build→review→merge pipeline. The main thread only dispatches and relays; it never does the build itself, so the user can keep talking, reprioritize, or start another factory run.
+
+## When an agent invokes this
+
+The user can run `/yackey:factory`, and agents can invoke it too. Either way the arguments are the target and any extra guidance; if an agent invokes it with no target, take the Linear ticket or project from the task it was given, and ask only if that's ambiguous.
+
+- **You can start background agents** (you have the `Agent` tool): you are the main thread below. Run the whole pipeline.
+- **You can't** (you are a subagent without the `Agent` tool): you can't keep a fresh Reviewer independent of yourself, so don't play both roles. Do the Builder's work yourself by following the Builder prompt with your own worktree, stop at its final report, and end that report by asking your caller to run Step 4 onward from this skill: a fresh Reviewer, the review loop, and the merge.
+- **No `AskUserQuestion`** (for example a thread or headless session): ask the user in whatever way you normally reach them, and wait for the answer where this skill says to ask.
 
 ## Roles
 
