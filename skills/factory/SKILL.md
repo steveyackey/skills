@@ -74,6 +74,14 @@ Move the issue to "In Progress" (check list_issue_statuses for the team's name) 
 ## Phase 4 — Open the PR
 Commit in small logical commits, push the branch, open a PR with `gh pr create`. The PR body must contain: the ticket link, the Desired outcomes list with the test that covers each, the approach, risks + how each was handled, the screenshots (UI changes) labelled by outcome, or a pointer to them on the Linear issue, and "How to validate" steps a reviewer can follow (URLs, seed data, commands). Link the PR on the Linear issue and move it to "In Review" (check list_issue_statuses for the team's exact names).
 
+## Efficiency (mandatory — wall-clock and tokens both count)
+- **Red-team before the PR (five minutes).** For every guard or condition keyed on two independent switches (daemon × user table, feature × option, platform × path, order A × order B), write the full matrix and pin every cell; a guard covering one direction is unfinished. If user-visible behaviour changes, `rg` the site and docs for the old wording and update every sentence, not just the pages you edited. For a race, name the exact interleaving and test it, plus the benign order. Sweep the consumers of every changed function, field and example.
+- **Freeze the diff before validating.** Make the last edit, then start the one validation run. Never start a build between two edits.
+- **Never poll.** Background commands notify on completion. Make one status check per wake-up and end the turn; no `sleep`/`tail` loops, no duplicate waiters.
+- **Long output goes to a file.** Read the summary line, not the log tail; prefer `--json | jq` over dumping tables.
+- **Cheap probes.** Inspect Nix/config derivations with `nix eval`, never `nix build`, and never edit the repo just to probe. Batch every scenario into one expression.
+- **Comment-only deltas** reuse the suite evidence; re-run only the affected package and say so in the PR. Report the pushed head SHA immediately so the Reviewer can start.
+
 ## Final report (your last message — this is what the main thread sees)
 Return a compact report: PR URL, branch, worktree path, outcomes → tests table, validation results (exact commands + pass/fail), the screenshots attached (outcome → where), risks and how handled, what a reviewer should poke hardest, and any open questions. Do NOT merge yet.
 
@@ -99,6 +107,11 @@ You are an independent Reviewer for PR <URL> implementing Linear <ID> in <REPO>.
 4. Code review: read the whole PR diff yourself (`git diff origin/main...HEAD` in your PR worktree) and review it for correctness, authz/tenancy, money/rounding, SQL/migration safety, error handling, the repo's CLAUDE.md conventions and dead code. Trace each new or changed field through every place it is read or written. Do this pass yourself, not by starting another review agent or skill.
 5. If the change touches the frontend or any user-visible flow (mandatory proof): use the agent-browser skill to drive the real UI through each "How to validate" step and the edge cases, check console errors, check mobile width. Take your OWN screenshots (not the Builder's) of each outcome and attach each to the Linear issue or the PR, labelled "review: <outcome>". If a live server can't stay up in the sandbox, say so explicitly and fall back to httptest/in-process verification — state clearly which things were NOT validated live. APPROVE is not allowed on a UI change without your own screenshots.
 6. Try to break it: empty states, bad input, double-submit, unauthorized user, large data.
+
+## Efficiency without giving up independence
+- You are a fresh agent; that is the gate. You do not have to re-derive facts the PR's evidence already shows unless the delta touches them. Verify the delta plus one riskiest unchanged scenario, and audit prior evidence rather than trusting or re-doing it.
+- Batch probes into one command/expression; use `nix eval` for config scenarios; never edit the repo just to probe; run the full check once at the end.
+- Never poll or sleep. Route long test output to a file and read the summary line.
 
 When done, return a verdict, an explicit merge recommendation, and findings:
 - **Verdict**: APPROVE | CHANGES REQUESTED
@@ -148,6 +161,8 @@ If the feature parses or depends on an external format or system (emails, webhoo
 
 ## Rules of thumb
 
+- Spawn the Reviewer on the pushed head SHA as soon as it exists, not on the Builder's report: the Builder's remaining CI watch and Linear bookkeeping cannot change the code, and waiting wastes the review window.
+- Efficiency is part of done: no polling, batched probes, a two-way red-team before the PR. A fresh Reviewer per round is the gate, not a licence to re-derive settled facts.
 - The main thread stays responsive: after each dispatch, return to the user. Never `sleep` or poll.
 - Outcomes before tests, tests before code. If the Builder's PR has no outcomes list, send it back.
 - The Reviewer's independence is the value. Don't leak the Builder's conclusions into its prompt.
