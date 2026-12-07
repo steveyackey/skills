@@ -75,12 +75,13 @@ Move the issue to "In Progress" (check list_issue_statuses for the team's name) 
 Commit in small logical commits, push the branch, open a PR with `gh pr create`. The PR body must contain: the ticket link, the Desired outcomes list with the test that covers each, the approach, risks + how each was handled, the screenshots (UI changes) labelled by outcome, or a pointer to them on the Linear issue, and "How to validate" steps a reviewer can follow (URLs, seed data, commands). Link the PR on the Linear issue and move it to "In Review" (check list_issue_statuses for the team's exact names).
 
 ## Efficiency (mandatory — wall-clock and tokens both count)
-- **Red-team before the PR (five minutes).** For every guard or condition keyed on two independent switches (daemon × user table, feature × option, platform × path, order A × order B), write the full matrix and pin every cell; a guard covering one direction is unfinished. If user-visible behaviour changes, `rg` the site and docs for the old wording and update every sentence, not just the pages you edited. For a race, name the exact interleaving and test it, plus the benign order. Sweep the consumers of every changed function, field and example.
+- **Red-team before the PR (five minutes).** For every guard or condition keyed on two independent switches (feature × option, input class × platform, order A × order B), write the full matrix and pin every cell; a guard covering one direction is unfinished. If user-visible behaviour changes, search the docs and site for the old wording and update every sentence, not just the pages you edited. For a race, name the exact interleaving and test it, plus the benign order. Sweep the consumers of every changed function, field and example.
 - **Freeze the diff before validating.** Make the last edit, then start the one validation run. Never start a build between two edits.
 - **Never poll.** Background commands notify on completion. Make one status check per wake-up and end the turn; no `sleep`/`tail` loops, no duplicate waiters.
-- **Long output goes to a file.** Read the summary line, not the log tail; prefer `--json | jq` over dumping tables.
-- **Cheap probes.** Inspect Nix/config derivations with `nix eval`, never `nix build`, and never edit the repo just to probe. Batch every scenario into one expression.
+- **Long output goes to a file.** Read the summary line, not the log tail; prefer machine-readable output (`--json | jq`) over dumps.
+- **Cheap probes.** Use the cheapest probe the repo supports: evaluate or parse the artifact under test instead of building the whole project, and never edit the repo just to probe. Batch every scenario into one command.
 - **Comment-only deltas** reuse the suite evidence; re-run only the affected package and say so in the PR. Report the pushed head SHA immediately so the Reviewer can start.
+- Repo-specific tooling (build caches, eval-versus-build, reduced or platform-only checks) belongs in that repo's `CLAUDE.md`/`AGENTS.md`, not here.
 
 ## Final report (your last message — this is what the main thread sees)
 Return a compact report: PR URL, branch, worktree path, outcomes → tests table, validation results (exact commands + pass/fail), the screenshots attached (outcome → where), risks and how handled, what a reviewer should poke hardest, and any open questions. Do NOT merge yet.
@@ -110,7 +111,7 @@ You are an independent Reviewer for PR <URL> implementing Linear <ID> in <REPO>.
 
 ## Efficiency without giving up independence
 - You are a fresh agent; that is the gate. You do not have to re-derive facts the PR's evidence already shows unless the delta touches them. Verify the delta plus one riskiest unchanged scenario, and audit prior evidence rather than trusting or re-doing it.
-- Batch probes into one command/expression; use `nix eval` for config scenarios; never edit the repo just to probe; run the full check once at the end.
+- Batch probes into one command; use the cheapest evaluation the repo supports; never edit the repo just to probe; run the full check once at the end.
 - Never poll or sleep. Route long test output to a file and read the summary line.
 
 When done, return a verdict, an explicit merge recommendation, and findings:
