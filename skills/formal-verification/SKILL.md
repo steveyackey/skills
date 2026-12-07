@@ -108,7 +108,83 @@ If the language has no credible checker for the property, **move the property
 to a model** (TLA+, Alloy) or to a smaller pure core that you can extract and
 verify. Do not pretend a checker for another language verified this one.
 
-## 4. Workflow
+## 4. Research pass: find the properties before you verify them
+
+Most failed formal-methods work is a correct proof of the wrong thing. Before
+choosing a tool, spend a bounded pass learning the system and writing down the
+properties worth checking. This is research, not verification; its output is a
+ranked property ledger, not a verdict.
+
+**Survey the trust boundaries, not the file tree.** Start at the entry points
+and follow attacker-controlled data (`request`, `header`, `cookie`, `token`,
+`email`, `assertion`, `filter`, `URL`) until it reaches a security decision
+(authorize, redirect, set cookie, look up, hash, sign) or a stored value. Each
+place where attacker data meets a decision is a candidate. Shared pure helpers
+(`SafeRedirect`, `CanonicalizeDomain`, a permission intersection, PHC parsing)
+outrank any single handler: one bug there is a bug at every call site.
+
+**Write the property as harm plus quantifier.** "For every input string,
+`SafeRedirect` never returns a URL outside the allowlist"; "for every role and
+every permission subset, scopes only narrow"; "for every interleaving, a code
+yields at most one token". Record the level (spec / implementation / protocol)
+and the domain (all `n`, all inputs in a stated range, all interleavings, a
+finite catalogue). A property with no quantifier cannot choose a tool.
+
+**Prefer the exhaustive finite proof.** When the domain is finite and small — a
+role × permission lattice, a four-state flow, a policy merge — enumerate it
+completely. That is a real proof over the real code, cheaper and stronger than
+fuzzing. Reserve SMT and proof assistants for unbounded structure, and model
+checkers for genuine concurrency.
+
+**Use a differential oracle when the spec is a library.** For PHC/argon2
+parsing, IDNA canonicalization, JWT validation, URL parsing, compare the
+implementation against the reference implementation over generated inputs. A
+disagreement is either a bug or a documented deviation; both are findings.
+
+**Fan out by trust boundary, not by file count.** For a multi-area audit, one
+agent per boundary, each in an isolated worktree, each with the same evidence
+rules, a named property list, a time/fuzz budget, permission to write only
+`*_fv_test.go`, and a required report (property table, findings with repro,
+next-step tool, raw command output). Overlapping agents duplicate fuzzing and
+contradict each other's bounds; disjoint boundaries keep the evidence
+composable. The lead reconciles: dedupe, re-run anything surprising, and
+separate new findings from gaps the code already documents.
+
+**Classify every result.** `exhaustive-pass` (complete over a stated finite
+domain), `bounded-pass` (N cases / T seconds / depth d), `counterexample`
+(minimised, reproduced in the real language, reachability stated), `unproved`
+(tool missing or model too abstract), `model-only` (spec written, not run).
+Never let a bounded pass inherit the word "proved".
+
+**The output is a plan and a bug list, not a patch.** Product fixes go through
+the normal PR path. Method or skill fixes are a separate PR; keep the two diffs
+apart.
+
+**Every confirmed finding earns a native regression test.** The formal harness
+is evidence for the auditor and may be tool-specific, bounded, or living in a
+scratch worktree. The durable artifact is a test in the project's own language
+and test framework, placed beside the code it protects, that fails on the
+current code, passes after the fix, and stays in the normal suite. Write it
+before the fix (it is the proof the bug is real), make it minimal, and name it
+for the harm ("rejects protocol-relative redirect with encoded backslash"), not
+for the ticket. Only after that test is green is the bug closed. If the issue
+is a documented deliberate gap rather than a bug, encode the decision as a test
+or comment at the same place so the next audit does not re-report it.
+
+Minimum checklist before picking a tool:
+
+- entry points and attacker-controlled fields enumerated;
+- shared chokepoints identified (one bug reaches every caller);
+- property ledger with harm + quantifier + level;
+- finite domains found that admit exhaustive checking;
+- reference implementations identified for differential checks;
+- deliberate gaps in the code and docs read before reporting;
+- tool availability verified (do not plan a Lean proof on a box without Lean);
+- a bounded replay command recorded for every experiment;
+- a native regression test planned for every confirmed finding, written before
+  the fix.
+
+## 5. Workflow
 
 1. **Frame the property as a harm or a contract.** "No item gets a zero share",
    "one owner per resource", "restore never loses a record", "this rewrite is
@@ -130,7 +206,10 @@ verify. Do not pretend a checker for another language verified this one.
 6. **Treat a counterexample as a hypothesis, not a verdict.** Minimise it,
    reproduce it in the real language, and classify it: a real bug, or an
    abstraction the model made that the code does not. Fix real bugs; document
-   model artifacts in the same place as the model.
+   model artifacts in the same place as the model. A confirmed bug is not
+   closed until a regression test in the project's own language and framework
+   fails on the current code and passes after the fix; keep that test in the
+   normal suite and keep the formal harness separate.
 7. **Layer the evidence before landing.** For a change that ships: the
    contract proof, the implementation check, differential or property-based
    tests for the wiring, the existing suite, and a before/after benchmark if
@@ -140,7 +219,7 @@ verify. Do not pretend a checker for another language verified this one.
    to a commit. If the implementation changed, redo the evidence for what it
    touched.
 
-## 5. Evidence standards
+## 6. Evidence standards
 
 - **Bounded is not unbounded.** A model checker proves "for this bound"; an
   explicit-state checker proves "for this finite model"; a solver may return
@@ -165,7 +244,7 @@ verify. Do not pretend a checker for another language verified this one.
   pure function is worth fixing even if today's caller bounds the input;
   saturating arithmetic is cheap and verifiable.
 
-## 6. When not to use it
+## 7. When not to use it
 
 - A type, a borrow checker, a `debug_assert` on the hot path, or a test
   already establishes the property, and the cost of a proof buys nothing.
@@ -179,7 +258,7 @@ verify. Do not pretend a checker for another language verified this one.
   codebase can take minutes. Keep it opt-in, a nightly job, or a path-filtered
   job.
 
-## 7. Practical setup
+## 8. Practical setup
 
 - **Prefer what is already in the repo's dev environment.** A tool nobody can
   install or rerun is a comment. Pin the version in the repo (a script, a
@@ -196,16 +275,17 @@ verify. Do not pretend a checker for another language verified this one.
 - **Independent review.** A formal result is evidence for a reviewer, not a
   substitute for one. Re-run the command yourself and read the assumptions.
 
-## 8. Reporting template
+## 9. Reporting template
 
 Give the reader: the property and its quantifier, the tool and version, the
 command, the raw verdict, the counterexample or state/bound count, what the
 model abstracts, what is still unproved, and the files. If the change is on a
 hot path, add before/after numbers. If it found a bug, name the line and the
 class of input, say whether it is reachable today, show the fix, and show the
-re-check.
+re-check. Show the regression test in the project's own language, not only the
+formal harness: it is the artifact the next maintainer will actually run.
 
-## 9. A worked shape
+## 10. A worked shape
 
 A layout allocator that divides a total among items with minimums: prove the
 contract for all `n` in a proof assistant (same length, sums exactly when the
