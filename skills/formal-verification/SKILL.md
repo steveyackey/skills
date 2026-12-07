@@ -54,14 +54,55 @@ licensing before you commit to one.
 | Rust | Kani (bounded, bit-precise), Prusti/Creusot (contracts), Miri (UB on concrete runs), loom (concurrency), proptest/cargo-fuzz |
 | C / C++ | CBMC, ESBMC, Frama-C (ACSL), SPIN, AFL++, libFuzzer |
 | Java / Kotlin | JBMC, KeY/JML, jqwik |
+| C# / .NET | Coyote (systematic testing and deterministic replay for async/actor code), P (state-machine models), Dafny (a verified core compiled to C#), FsCheck (property-based), SharpFuzz, Microsoft.Z3; Code Contracts is legacy .NET Framework only |
 | Go | Gobra, `go test -race`, rapid/gopter, go-fuzz |
 | Python | CrossHair, Hypothesis, Nagini (Viper) |
-| JavaScript / TypeScript | fast-check, Alloy for models |
+| TypeScript / JavaScript | fast-check (property-based with shrinking), Jazzer.js (coverage-guided fuzzing), Stryker (mutation testing), z3-solver, Alloy/TLA+ for models, coq-of-ts (experimental TypeScript-to-Rocq translation), Dafny-to-JS for a verified core |
 | Ada / SPARK | GNATprove |
 | Dafny / F* / Why3 | The language itself; can extract or generate code |
 | Haskell / OCaml | QuickCheck, LiquidHaskell (Haskell), Gospel/Cameleer (OCaml) |
 | Hardware / RTL | Coq/Rocq, Isabelle, ACL2, SMT-based tools |
 | Distributed / cloud | TLA+, P, Ivy, Stateright, Jepsen (testing) |
+
+TypeScript's type system is a useful lightweight check, not a sound proof: it
+erases at runtime, and `any`/casts escape it. For both C# and TypeScript,
+whole-language verifiers are limited; the practical routes are a verified core
+(Dafny, or Lean with extraction), a protocol model (TLA+, P, Alloy), and
+Coyote/fast-check for the real wiring.
+
+### When Lean is the right proof assistant
+
+Use **Lean** when the claim is universal over an unbounded structure (any `n`,
+list, tree, graph) and the proof needs induction, termination, or a precise
+invariant — not just SMT arithmetic. It earns its cost when the specification
+itself matters, when dependent types encode the invariant, when you are proving
+a reference model and then refining it, or when you are doing metatheory,
+semantics or compiler correctness. It is also a good fit when you want
+executable definitions (`#eval`) or extraction to a verified core.
+
+Lean is the wrong tool when:
+
+- the question is the **compiled code's** machine arithmetic, undefined
+  behaviour, FFI or runtime — `Int`/`Nat` is not `i32`/`u64`; use a bounded code
+  checker (Kani, CBMC, JBMC...) or model bit-vectors and prove the range
+  preconditions separately;
+- the question is **concurrency**: use TLA+/Alloy/SPIN/P; Lean can model the
+  semantics, but you would be rebuilding a model checker;
+- a **finite or SMT-friendly** property is enough: Alloy, Z3, Dafny, F* or Why3
+  are cheaper;
+- the **spec or code is still moving**: a proof of a throwaway interface is
+  debt;
+- the only reason is "formal methods": start with property-based tests and
+  fuzzing, and promote only the core claim to a proof.
+
+Against the other proof assistants: **Isabelle/HOL** when automation
+(Sledgehammer) and classical HOL matter more than dependent types; **Coq/Rocq**
+when the ecosystem, extraction, or existing libraries dominate; **Agda** for
+dependent types with a smaller ecosystem; **Dafny/F*/Why3** when you want
+SMT-backed program contracts with less manual proof. Lean's niche is a modern
+dependently typed assistant with a large mathematics library, executable
+definitions, and a proof style that reads like ordinary mathematics — at the
+cost of proof maintenance, toolchain pinning and elaboration time.
 
 If the language has no credible checker for the property, **move the property
 to a model** (TLA+, Alloy) or to a smaller pure core that you can extract and
