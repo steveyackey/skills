@@ -42,3 +42,7 @@ Credit: adapted from [Lauren's (@poteto) prompt on X](https://x.com/poteto/statu
 - merge and reconcile
 
 The skill text keeps only the judgment calls: ordering, when a bot PR needs value changes, when a step is one-way, the data-safety gate before anything a database depends on, and when to stop and ask. It only runs when you invoke it.
+
+### formal-verification
+
+`/yackey:formal-verification [property | code | protocol]` chooses and runs the right verification method for a property that must hold for every input, not just the ones a test tried. It picks by property and language: proof assistants (Lean, Coq/Rocq, Isabelle, Agda, Dafny, F*, Why3) for unbounded algorithms, data structures and refinement; bounded implementation checkers (Kani, Prusti, Creusot, CBMC, JBMC, ESBMC, Frama-C, SPARK, Gobra, Miri) for panics, overflow, out-of-bounds and contracts in the real code; and protocol tools (TLA+/PlusCal, TLC, Apalache, Alloy, P, SPIN, Ivy) for concurrency, crashes and interleavings. It keeps the evidence honest: bounded versus unbounded, machine integers versus mathematics, model drift, trusted base, and what the model abstracts. It works language-agnostically and points at the weakest tool that answers the question.
